@@ -1,453 +1,282 @@
-# LegalVision - AI-Powered Legal Assistant
+# LegalVision
 
-<div align="center">
+**Monorepo for an AI-assisted legal research and document-analysis application.**  
+The stack pairs a **React / TypeScript** single-page client with a **FastAPI** service that orchestrates a tool-using legal agent, persistent chat in **MongoDB**, and multimodal ingestion (documents and images).
 
-**Your AI-Powered Legal Assistant with Advanced Document Analysis and Multi-Modal Processing**
+| Surface | Role |
+|--------|------|
+| [`frontend/`](frontend/) | Vite + React 18 UI, Redux Toolkit API layer, Tailwind CSS |
+| [`backend/`](backend/) | REST API, JWT auth, AIML-hosted LLM, web search + vector retrieval |
 
-These are our actual repos with all commit history. This new repo is created to merge both the codes into a single repository.
+**Live demo:** [legal-vision-app-for-law-flame.vercel.app](https://legal-vision-app-for-law-flame.vercel.app/)  
 
-[🌐 Live Website](https://legal-vision-app-for-law-flame.vercel.app/) | [📱 Frontend Repo](https://github.com/abdullahxyz85/Legal-Vision-app-for-law.git) | [⚙️ Backend Repo](https://github.com/MUHAMMAD-AZEEM-AZAM/LegalVision-backend.git)
-
-</div>
-
----
-
-## 🚀 Overview
-
-LegalVision is a sophisticated AI-powered legal assistant that combines the latest GPT-5 technology with specialized legal tools to provide comprehensive legal guidance, document analysis, and research capabilities. Built with a modern tech stack, it offers both web and API interfaces for seamless legal assistance.
-
-**🎯 Perfect for:**
-- Legal professionals seeking AI-powered research assistance
-- Individuals needing legal guidance and document analysis
-- Developers building legal tech applications
-- Students studying law and legal procedures
-
-### 🎯 Key Features
-
-- **🤖 GPT-5 Powered**: Latest AI model for superior legal reasoning and analysis
-- **📄 Multi-Modal Processing**: Handle documents (PDF, DOCX, TXT), images, and text queries
-- **🔍 Intelligent Agent**: Tool-based architecture with web search and vector database integration
-- **🏛️ Jurisdiction Aware**: Never assumes location without clarification for accurate legal advice
-- **📊 Structured Responses**: Professional legal analysis with actionable next steps
-- **🔐 Secure Authentication**: JWT-based user management with MongoDB
-- **📱 Modern UI**: Responsive React interface with real-time chat
-- **⚡ Real-time Updates**: Web search integration for latest legal information
+This repository consolidates development that previously lived in separate frontend and backend repositories (history preserved upstream).
 
 ---
 
-## 🎬 Demo & Screenshots
+## Table of contents
 
-### Live Demo
-**🌐 Try it now**: [https://legal-vision-app-for-law-flame.vercel.app/](https://legal-vision-app-for-law-flame.vercel.app/)
-
-### Key Features Demo
-1. **Document Analysis**: Upload legal documents for instant analysis
-2. **Legal Research**: Get current legal information with web search
-3. **Multi-Modal Input**: Process images, documents, and text queries
-4. **Structured Responses**: Professional legal analysis with actionable steps
-5. **Jurisdiction Safety**: Always asks for location before providing specific advice
-
-### Example Interactions
-```
-User: "What are my rights as a tenant in California?"
-AI: [Provides structured legal analysis with jurisdiction-specific information]
-
-User: [Uploads lease agreement]
-AI: [Analyzes document and highlights key terms and potential issues]
-
-User: "What are the latest employment law changes in 2024?"
-AI: [Searches web for current information and provides structured response]
-```
+1. [Disclaimer](#disclaimer)  
+2. [System overview](#system-overview)  
+3. [Architecture](#architecture)  
+4. [Repository layout](#repository-layout)  
+5. [Prerequisites](#prerequisites)  
+6. [Configuration](#configuration)  
+7. [Local development](#local-development)  
+8. [HTTP API](#http-api)  
+9. [Agent behavior and limits](#agent-behavior-and-limits)  
+10. [Operations and security notes](#operations-and-security-notes)  
+11. [Testing](#testing)  
+12. [Deployment](#deployment)  
+13. [Contributing](#contributing)  
+14. [License and lineage](#license-and-lineage)  
 
 ---
 
-## 🏗️ Architecture
+## Disclaimer
 
-### Frontend (React + TypeScript)
-- **Framework**: React 18 with TypeScript
-- **Styling**: Tailwind CSS for modern, responsive design
-- **State Management**: Redux Toolkit for global state
-- **Routing**: React Router for navigation
-- **Build Tool**: Vite for fast development and building
-- **Deployment**: Vercel for seamless hosting
-
-### Backend (FastAPI + Python)
-- **Framework**: FastAPI for high-performance API
-- **AI Model**: GPT-5 integration via AIML API
-- **Database**: MongoDB for data persistence
-- **Authentication**: JWT with bcrypt password hashing
-- **File Processing**: Multi-format document and image analysis
-- **Agent System**: Tool-based AI agent with web search capabilities
+LegalVision is **software for information and workflow support**, not a law firm and **not a substitute for qualified legal counsel**. Model output can be incomplete, outdated, or wrong for your jurisdiction. Users remain responsible for verifying facts, applying law correctly, and obtaining professional advice where appropriate.
 
 ---
 
-## 🛠️ Technology Stack
+## System overview
 
-### Frontend Technologies
-```
-React 18 + TypeScript
-├── Tailwind CSS (Styling)
-├── Redux Toolkit (State Management)
-├── React Router (Navigation)
-├── Vite (Build Tool)
-└── Vercel (Deployment)
-```
+- **Authenticated chat:** Users register and log in; the API issues JWTs. Chats and messages are stored per user in MongoDB.  
+- **Multimodal `POST /chat`:** Optional PDF, DOCX, or TXT documents and optional images are extracted to text (including OCR for images where configured). Combined user text + extracted content is capped at **500 words** before the request is rejected.  
+- **Agent:** A `LegalAIAgent` drives the conversation via an OpenAI-compatible client pointed at **AIML API**. It may call tools for **recent-law web search** and **country-scoped vector context** over MongoDB, within a bounded iteration budget.  
+- **Observability of tool use:** `GET /chat/actions/stream` exposes agent actions as **Server-Sent Events** for UI or debugging.
 
-### Backend Technologies
-```
-FastAPI + Python 3.9+
-├── GPT-5 (AI Model)
-├── MongoDB (Database)
-├── JWT (Authentication)
-├── PyMuPDF (PDF Processing)
-├── Pillow + Tesseract (Image OCR)
-└── Uvicorn (ASGI Server)
+Authoritative contract for request/response shapes is the running service: **`GET /docs`** (OpenAPI / Swagger UI) when the backend is up.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph client [Frontend]
+    UI[React SPA]
+    RTK[Redux Toolkit APIs]
+  end
+  subgraph api [Backend FastAPI]
+    AUTH[JWT auth]
+    CHAT[POST /chat]
+    AGENT[LegalAIAgent]
+  end
+  subgraph data [Data and tools]
+    MDB[(MongoDB)]
+    AIML[AIML API LLM]
+    SEARCH[Search API]
+  end
+  UI --> RTK
+  RTK -->|HTTPS + Bearer| AUTH
+  RTK --> CHAT
+  CHAT --> AGENT
+  AGENT --> AIML
+  AGENT --> SEARCH
+  AGENT --> MDB
+  CHAT --> MDB
+  AUTH --> MDB
 ```
 
 ---
 
-## 🚀 Quick Start
-
-### Prerequisites
-
-- **Node.js** 18+ (for frontend)
-- **Python** 3.9+ (for backend)
-- **MongoDB** database
-- **Tesseract OCR** (for image processing)
-- **API Keys**: AIML API, Search API
-
-### 1. Clone the Repository
-
-```bash
-# Clone the combined repository
-git clone <your-repo-url>
-cd LegalVision
-
-# Or clone individual repositories
-git clone https://github.com/abdullahxyz85/Legal-Vision-app-for-law.git frontend
-git clone https://github.com/MUHAMMAD-AZEEM-AZAM/LegalVision-backend.git backend
-```
-
-### 2. Backend Setup
-
-```bash
-cd backend
-
-# Install Python dependencies
-pip install -r requirements.txt
-
-# Install Tesseract OCR
-# Ubuntu/Debian:
-sudo apt-get install tesseract-ocr
-
-# macOS:
-brew install tesseract
-
-# Windows: Download from GitHub releases
-
-# Create environment file
-cp .env.example .env
-# Edit .env with your API keys and MongoDB URI
-
-# Run the server
-python main.py
-```
-
-**Environment Variables (Backend)**
-```env
-AIML_API_KEY=your_aiml_api_key_here
-SEARCH_API_KEY=your_search_api_key_here
-MONGODB_URI=your_mongodb_connection_string_here
-JWT_SECRET_KEY=your_jwt_secret_here
-```
-
-### 3. Frontend Setup
-
-```bash
-cd frontend/Legal-Vision-app-for-law
-
-# Install dependencies
-npm install
-
-# Create environment file
-cp .env.example .env
-# Edit .env with your backend API URL
-
-# Start development server
-npm run dev
-```
-
-**Environment Variables (Frontend)**
-```env
-VITE_API_URL=http://localhost:8000
-```
-
-### 4. Access the Application
-
-- **Frontend**: http://localhost:5173
-- **Backend API**: http://localhost:8000
-- **API Documentation**: http://localhost:8000/docs
-
----
-
-## 📚 API Documentation
-
-### Authentication Endpoints
-
-```http
-POST /register
-POST /login
-```
-
-### Chat Endpoints
-
-```http
-POST /chat                    # Main chat with file upload
-POST /chat/fast              # Fast mode with GPT-5-mini
-GET /chat/actions/stream     # Real-time agent actions
-POST /chat/clear             # Clear conversation history
-```
-
-### History Endpoints
-
-```http
-GET /history                 # Get chat history
-GET /history/{chat_id}       # Get specific chat
-```
-
-### Health Check
-
-```http
-GET /health                  # API health status
-GET /test-agent             # Test agent setup
-```
-
-### Example Usage
-
-```bash
-# Chat with document
-curl -X POST "http://localhost:8000/chat" \
-  -F "message=Analyze this contract for legal issues" \
-  -F "document=@contract.pdf" \
-  -H "Authorization: Bearer YOUR_JWT_TOKEN"
-
-# Text-only chat
-curl -X POST "http://localhost:8000/chat" \
-  -F "message=What are tenant rights in California?" \
-  -H "Authorization: Bearer YOUR_JWT_TOKEN"
-```
-
----
-
-## 🎯 Features in Detail
-
-### 🤖 GPT-5 Integration
-- **Primary Model**: `gpt-5-2025-08-07` for superior reasoning
-- **Fallback Models**: GPT-5-mini and GPT-4o-mini for performance
-- **Structured Output**: JSON responses with legal analysis
-- **Tool Calling**: Intelligent agent decides when to use web search
-
-### 📄 Document Processing
-- **Supported Formats**: PDF, DOCX, TXT
-- **Word Limit**: 500 words per document
-- **OCR Integration**: Text extraction from scanned documents
-- **Legal Analysis**: Contract review and clause interpretation
-
-### 🖼️ Image Processing
-- **Supported Formats**: JPG, PNG, BMP, TIFF, WEBP
-- **OCR Capabilities**: Text extraction from legal documents
-- **Size Limit**: 10MB per image
-- **AI Vision**: Document type recognition
-
-### 🔍 Legal Research Tools
-- **Web Search**: Real-time legal information retrieval
-- **Vector Database**: Established legal context search
-- **Jurisdiction Handling**: Location-specific legal advice
-- **Latest Updates**: Current law and regulation access
-
-### 💬 Conversation Management
-- **History Persistence**: MongoDB-based chat storage
-- **Context Awareness**: Maintains conversation context
-- **Multi-turn Dialogues**: Complex legal scenario handling
-- **User Sessions**: Secure authentication and authorization
-
----
-
-## 🏛️ Legal Capabilities
-
-### Legal Analysis
-- Contract review and interpretation
-- Legal document analysis
-- Jurisdiction-specific advice
-- Step-by-step legal procedures
-
-### Research & Updates
-- Current law and regulation search
-- Legal precedent analysis
-- Policy change tracking
-- Multi-jurisdiction comparison
-
-### Document Generation
-- Legal document templates
-- Customized legal advice
-- Action plan generation
-- Resource recommendations
-
-### Compliance & Risk
-- Legal compliance checking
-- Risk assessment
-- Required documentation lists
-- Alternative legal options
-
----
-
-## 🏆 What Makes LegalVision Unique?
-
-### 🚀 Advanced AI Technology
-- **GPT-5 Integration**: Uses the latest and most advanced AI model available
-- **Intelligent Agent System**: Automatically decides when to search the web or use local knowledge
-- **Multi-Modal Processing**: Handles text, documents, and images seamlessly
-
-### 🏛️ Legal Expertise
-- **Jurisdiction Safety**: Never assumes location without clarification
-- **Structured Legal Analysis**: Professional format with actionable steps
-- **Real-time Legal Updates**: Web search integration for current laws
-- **Comprehensive Coverage**: Contract analysis, legal research, compliance checking
-
-### 🔧 Technical Excellence
-- **Modern Tech Stack**: React 18, FastAPI, MongoDB, GPT-5
-- **Scalable Architecture**: Microservices-ready with clear separation of concerns
-- **Security First**: JWT authentication, secure file handling, data encryption
-- **Performance Optimized**: Fast response times with intelligent caching
-
-### 💡 User Experience
-- **Intuitive Interface**: Clean, responsive design that works on all devices
-- **Real-time Chat**: Instant responses with conversation history
-- **File Upload Support**: Drag-and-drop document and image processing
-- **Professional Output**: Structured responses suitable for legal professionals
-
----
-
-## 🔧 Development
-
-### Project Structure
+## Repository layout
 
 ```
-LegalVision/
-├── frontend/                    # React frontend
-│   └── Legal-Vision-app-for-law/
-│       ├── src/
-│       │   ├── components/     # React components
-│       │   ├── hooks/          # Custom hooks
-│       │   ├── redux/          # State management
-│       │   └── constants/      # Configuration
-│       ├── package.json
-│       └── vite.config.ts
-├── backend/                     # FastAPI backend
-│   ├── services/               # Core services
-│   │   ├── Client.py          # AI client
+/workspace
+├── frontend/                 # Vite + React application
+│   ├── src/
+│   │   ├── components/     # UI: chat, auth, landing, etc.
+│   │   ├── hooks/          # useAuth, useChat, …
+│   │   └── redux/          # store + RTK Query API slices
+│   ├── package.json
+│   └── vite.config.ts
+├── backend/                  # FastAPI service
+│   ├── main.py               # App entry, routes, auth, persistence
+│   ├── LegalAIAgent.py       # Tool orchestration and model calls
+│   ├── WebSearchAgent.py     # Recent-law search integration
+│   ├── VectorStore.py        # Mongo-backed vector / context search
+│   ├── system_prompts.py     # System prompt definitions
+│   ├── services/
+│   │   ├── Client.py         # AIML OpenAI-compatible client
 │   │   ├── document_processor.py
 │   │   └── image_processor.py
-│   ├── LegalAIAgent.py        # Main AI agent
-│   ├── main.py                # FastAPI app
 │   └── requirements.txt
 └── README.md
 ```
 
-### Adding New Features
+---
 
-1. **New Document Formats**: Extend `DocumentProcessor`
-2. **Additional AI Tools**: Add to `LegalAIAgent`
-3. **UI Components**: Create in `frontend/src/components`
-4. **API Endpoints**: Add to `main.py`
+## Prerequisites
 
-### Testing
+| Component | Version / notes |
+|-----------|------------------|
+| Node.js | **18+** (matches Vite 5 toolchain) |
+| Python | **3.9+** |
+| MongoDB | Atlas or self-hosted URI for app data + vector features |
+| Tesseract | Required on the server host for OCR paths in image processing (`tesseract` on PATH) |
+
+Third-party accounts: **AIML API** (LLM), **search provider** key as used by `WebSearchAgent`, and a **MongoDB** deployment.
+
+---
+
+## Configuration
+
+### Backend environment variables
+
+| Variable | Required | Purpose |
+|----------|----------|---------|
+| `AIML_API_KEY` | Yes (for agent) | API key for AIML’s OpenAI-compatible base URL (`services/Client.py`). |
+| `SEARCH_API_KEY` | Yes (for agent startup) | Passed into `LegalAIAgent` / web search tooling. |
+| `MONGODB_URI` | Yes (for agent + app) | Database for users, chats, messages, and vector store usage. |
+| `JWT_SECRET_KEY` | Strongly recommended | Secret for signing access tokens (default in code is development-only). |
+| `JWT_ALGORITHM` | No | Default `HS256`. |
+| `JWT_EXPIRES_MINUTES` | No | Default one week if unset. |
+
+Create a `.env` file in `backend/` (or export variables in your process manager) before starting Uvicorn. The agent **fails closed** if `SEARCH_API_KEY` or `MONGODB_URI` is missing at import time; `health` will report `agent_ready: false` in that case.
+
+### Frontend API base URL
+
+The client resolves the backend base URL from `frontend/src/constants/enviroments.js`. For local development, point this at `http://localhost:8000` (or your tunnel URL). Prefer wiring `import.meta.env.VITE_*` variables and rebuilding for environment-specific deployments instead of committing production URLs.
+
+---
+
+## Local development
+
+### Backend
 
 ```bash
-# Backend tests
 cd backend
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# Install Tesseract (example: Debian/Ubuntu)
+# sudo apt-get update && sudo apt-get install -y tesseract-ocr
+
+# Configure environment (see table above)
+export AIML_API_KEY=...
+export SEARCH_API_KEY=...
+export MONGODB_URI=...
+export JWT_SECRET_KEY=...
+
+python main.py
+```
+
+Service listens on **`http://0.0.0.0:8000`**. Interactive docs: **`http://localhost:8000/docs`**.
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Default Vite dev server: **`http://localhost:5173`**.
+
+---
+
+## HTTP API
+
+All authenticated routes expect:
+
+```http
+Authorization: Bearer <access_token>
+```
+
+Unless noted, payloads are JSON with `Content-Type: application/json`.
+
+### Auth
+
+| Method | Path | Body | Notes |
+|--------|------|------|-------|
+| `POST` | `/register` | `{ "name", "email", "password" }` | Creates user; returns JWT + user summary. |
+| `POST` | `/login` | `{ "email", "password" }` | Returns JWT + user summary. |
+
+### Chat and history
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/chat` | **Multipart form:** `message` (required), optional `document`, optional `image`, optional `context`, optional `chat_id` to continue a thread. Requires `Authorization`. |
+| `GET` | `/chat/actions/stream` | **SSE** stream of recent agent actions (polling interval on server ~1s). |
+| `POST` | `/chat/clear` | Clears in-memory agent conversation state (not a full DB wipe). |
+| `GET` | `/history` | Lists chat summaries for the authenticated user. |
+| `GET` | `/history/{chat_id}` | Returns a single chat with ordered messages. |
+
+### Health
+
+| Method | Path | Response semantics |
+|--------|------|--------------------|
+| `GET` | `/health` | `{ "status", "agent_ready" }` — use `agent_ready` to confirm the legal agent initialized. |
+
+### Example: authenticated multipart chat
+
+```bash
+TOKEN="<jwt>"
+
+curl -sS -X POST "http://localhost:8000/chat" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -F "message=Summarize the obligations in this excerpt." \
+  -F "document=@./sample.pdf"
+```
+
+---
+
+## Agent behavior and limits
+
+- **Models:** Primary model is configured in `LegalAIAgent.py` (e.g. `gpt-5-2025-08-07`) with a documented fallback to `gpt-4o-mini` in the agent code path.  
+- **Tooling:** Registered tools include recent-law search and country-scoped context retrieval; the model chooses whether to invoke them within `MAX_ITERATIONS`.  
+- **Context window on uploads:** Total word count from document text, image-derived text, and optional `context` must not exceed **500** words or the API returns **400**.  
+- **Conversation memory:** The agent keeps a short deque of prior turns for continuity; long-term storage is the responsibility of the chat/message collections written in `POST /chat`.
+
+---
+
+## Operations and security notes
+
+- **CORS** is currently permissive (`allow_origins=["*"]`) in `main.py` — tighten to known frontend origins before production.  
+- **Secrets:** Never commit `.env` files or live API keys; rotate keys if exposed.  
+- **JWT:** Use a long, random `JWT_SECRET_KEY` in every non-local environment.  
+- **Dependency and image surface:** Keep Python and system packages patched; OCR and document parsers increase attack surface for malicious files — restrict uploads and consider antivirus / sandboxing for untrusted deployments.
+
+---
+
+## Testing
+
+```bash
+# Backend (from backend/)
 python -m pytest
 
-# Frontend tests
-cd frontend/Legal-Vision-app-for-law
-npm test
+# Frontend (from frontend/)
+npm run lint
+# Add project-specific unit tests when present
 ```
 
 ---
 
-## 🚀 Deployment
+## Deployment
 
-### Frontend (Vercel)
-```bash
-cd frontend/Legal-Vision-app-for-law
-npm run build
-# Deploy to Vercel via GitHub integration
-```
-
-### Backend (Heroku)
-```bash
-cd backend
-# Add Procfile for Heroku
-# Configure environment variables
-# Deploy via Git integration
-```
-
-### Environment Setup
-- Set production environment variables
-- Configure CORS for production domains
-- Set up MongoDB Atlas for production database
-- Configure API rate limiting
+- **Frontend:** `npm run build` produces static assets suitable for Vercel or any static host; see `frontend/vercel.json` and `frontend/VERCEL_DEPLOYMENT.md` if present.  
+- **Backend:** Uvicorn-compatible ASGI app (`main:app`); `Procfile` is provided for Heroku-style hosts. Set production environment variables in the platform dashboard.  
+- **Data:** Use a managed MongoDB tier with backups and network allowlisting appropriate to your API host.
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-### Development Guidelines
-- Follow TypeScript best practices
-- Use conventional commit messages
-- Add tests for new features
-- Update documentation
+1. Fork or branch from `main`.  
+2. Keep changes focused; match existing style and lint rules.  
+3. Run backend tests and frontend lint before opening a pull request.  
+4. Use clear commit messages and describe user-visible behavior in the PR body.
 
 ---
 
-## 📄 License
+## License and lineage
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 🙏 Acknowledgments
-
-- **OpenAI** for GPT-5 technology
-- **AIML API** for model access
-- **MongoDB** for database services
-- **Vercel** for frontend hosting
-- **FastAPI** for backend framework
+- License: see [frontend/LICENSE](frontend/LICENSE); add a root-level license file if you standardize on one policy for the whole monorepo.  
+- **Prior repositories:** [Legal-Vision-app-for-law (frontend)](https://github.com/abdullahxyz85/Legal-Vision-app-for-law.git) · [LegalVision-backend](https://github.com/MUHAMMAD-AZEEM-AZAM/LegalVision-backend.git)
 
 ---
 
-## 📞 Support
-
-- **Live Demo**: [https://legal-vision-app-for-law-flame.vercel.app/](https://legal-vision-app-for-law-flame.vercel.app/)
-- **Frontend Repository**: [https://github.com/abdullahxyz85/Legal-Vision-app-for-law.git](https://github.com/abdullahxyz85/Legal-Vision-app-for-law.git)
-- **Backend Repository**: [https://github.com/MUHAMMAD-AZEEM-AZAM/LegalVision-backend.git](https://github.com/MUHAMMAD-AZEEM-AZAM/LegalVision-backend.git)
-- **Issues**: Create an issue in the respective repository
-
----
-
-<div align="center">
-
-**Built with ❤️ for the legal community**
-
-*Empowering legal professionals and individuals with AI-driven legal assistance*
-
-</div>
-
-
-
+*Documentation reflects the repository layout as of the last update to this file. For behavioral truth, prefer the source under `frontend/` and `backend/` and the generated OpenAPI schema from a running API instance.*
